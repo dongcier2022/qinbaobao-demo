@@ -1,0 +1,291 @@
+// 亲宝宝数据库Schema
+// 设计原则: 简单、清晰、可扩展
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 用户表
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  phone             String?   @unique
+  name              String?
+  passwordHash      String?
+  avatarUrl         String?
+  emailVerified     DateTime?
+  phoneVerified     DateTime?
+  
+  // 关系
+  familyMembers FamilyMember[]
+  sessions      Session[]
+  accounts      Account[]
+  
+  // 时间戳
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // 索引
+  @@index([email])
+  @@index([phone])
+  @@index([createdAt])
+}
+
+// 账户关联 (OAuth)
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+// 会话
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sessionToken])
+  @@index([userId])
+}
+
+// 家庭表
+model Family {
+  id          String    @id @default(cuid())
+  name        String
+  inviteCode  String    @unique
+  avatarUrl   String?
+  
+  // 关系
+  members     FamilyMember[]
+  babies      Baby[]
+  
+  // 设置
+  settings    Json?
+  
+  // 时间戳
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@index([inviteCode])
+  @@index([createdAt])
+}
+
+// 家庭成员关联
+model FamilyMember {
+  id        String   @id @default(cuid())
+  userId    String
+  familyId  String
+  role      FamilyRole @default(MEMBER)
+  
+  // 关系
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  family    Family  @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  
+  // 时间戳
+  joinedAt  DateTime @default(now())
+  
+  @@unique([userId, familyId])
+  @@index([userId])
+  @@index([familyId])
+}
+
+// 宝宝表
+model Baby {
+  id          String    @id @default(cuid())
+  familyId    String
+  name        String
+  gender      Gender
+  birthDate   DateTime
+  birthWeight Float?    // 公斤
+  birthHeight Float?    // 厘米
+  avatarUrl   String?
+  medicalNotes String?
+  
+  // 关系
+  family      Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  growthRecords GrowthRecord[]
+  healthRecords HealthRecord[]
+  milestones  Milestone[]
+  reminders   Reminder[]
+  
+  // 时间戳
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@index([familyId])
+  @@index([birthDate])
+  @@index([createdAt])
+}
+
+// 成长记录
+model GrowthRecord {
+  id          String    @id @default(cuid())
+  babyId      String
+  recordType  GrowthRecordType
+  value       Float
+  unit        String
+  notes       String?
+  recordedAt  DateTime
+  recordedBy  String?   // 记录人用户ID
+  
+  // 关系
+  baby        Baby      @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  
+  // 时间戳
+  createdAt   DateTime  @default(now())
+  
+  @@index([babyId])
+  @@index([recordType])
+  @@index([recordedAt])
+}
+
+// 健康记录
+model HealthRecord {
+  id          String    @id @default(cuid())
+  babyId      String
+  recordType  HealthRecordType
+  title       String
+  description String?
+  details     Json?     // 结构化详情
+  doctorName  String?
+  hospital    String?
+  attachmentUrl String?
+  
+  // 关系
+  baby        Baby      @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  
+  // 时间戳
+  recordedAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@index([babyId])
+  @@index([recordType])
+  @@index([recordedAt])
+}
+
+// 里程碑
+model Milestone {
+  id            String    @id @default(cuid())
+  babyId        String
+  milestoneType MilestoneType
+  achievedAt    DateTime
+  notes         String?
+  mediaUrls     String[]  // 图片/视频URL数组
+  
+  // 关系
+  baby          Baby      @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  
+  // 时间戳
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  @@index([babyId])
+  @@index([milestoneType])
+  @@index([achievedAt])
+}
+
+// 提醒
+model Reminder {
+  id            String    @id @default(cuid())
+  babyId        String
+  reminderType  ReminderType
+  title         String
+  description   String?
+  dueDate       DateTime
+  completed     Boolean   @default(false)
+  completedAt   DateTime?
+  notified      Boolean   @default(false)
+  notifiedAt    DateTime?
+  
+  // 关系
+  baby          Baby      @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  
+  // 时间戳
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  @@index([babyId])
+  @@index([reminderType])
+  @@index([dueDate])
+  @@index([completed])
+}
+
+// 枚举类型定义
+enum FamilyRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum GrowthRecordType {
+  HEIGHT      // 身高
+  WEIGHT      // 体重
+  HEAD_CIRCUMFERENCE  // 头围
+  CHEST_CIRCUMFERENCE // 胸围
+  SLEEP       // 睡眠
+  FEEDING     // 喂养
+  DIAPER      // 尿布
+  TEMPERATURE // 体温
+}
+
+enum HealthRecordType {
+  VACCINATION     // 疫苗接种
+  CHECKUP         // 体检
+  ILLNESS         // 疾病
+  MEDICATION      // 用药
+  ALLERGY         // 过敏
+  HOSPITALIZATION // 住院
+  SURGERY         // 手术
+  TEST_RESULT     // 检查结果
+}
+
+enum MilestoneType {
+  FIRST_SMILE         // 第一次笑
+  FIRST_ROLL_OVER     // 第一次翻身
+  FIRST_SIT           // 第一次坐
+  FIRST_CRAWL         // 第一次爬
+  FIRST_STAND         // 第一次站
+  FIRST_WALK          // 第一次走
+  FIRST_WORD          // 第一次说话
+  FIRST_TOOTH         // 第一颗牙
+  FIRST_SOLID_FOOD    // 第一次辅食
+  FIRST_DAYCARE       // 第一次去托儿所
+  CUSTOM              // 自定义
+}
+
+enum ReminderType {
+  VACCINATION     // 疫苗接种提醒
+  CHECKUP         // 体检提醒
+  GROWTH_MEASURE  // 生长测量提醒
+  MEDICATION      // 用药提醒
+  MILESTONE       // 里程碑提醒
+  CUSTOM          // 自定义提醒
+}
